@@ -1,6 +1,7 @@
 use std::process::Stdio;
 use std::process::Command;
 use std::net::{TcpListener, TcpStream};
+use sssh_lib::buffer_threads;
 
 fn main() {
     let listener = TcpListener::bind("127.0.0.1:2222").unwrap();
@@ -26,8 +27,8 @@ fn handle_connection(stream: TcpStream) {
 
     let cloned_stream = stream.try_clone().expect("Failed to clone stream");
 
-    let t1 = sssh_lib::create_decrypt_thread(stream, stdin);
-    let t2 = sssh_lib::create_encrypt_thread(cloned_stream, stdout);
+    let t1 = buffer_threads::create_decrypt_thread(stream, stdin);
+    let t2 = buffer_threads::create_encrypt_thread(cloned_stream, stdout);
 
     t1.join().unwrap();
     t2.join().unwrap();

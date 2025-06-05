@@ -7,11 +7,13 @@ fn main() {
 
     for stream in listener.incoming() {
         let stream = stream.unwrap();
+        let peer = stream.peer_addr().unwrap();
+        println!("Incoming connection from {peer}");
         handle_connection(stream);
     }
 }
 
-fn handle_connection(mut stream: TcpStream) {
+fn handle_connection(stream: TcpStream) {
     let mut shell = Command::new("bash")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -29,4 +31,9 @@ fn handle_connection(mut stream: TcpStream) {
 
     t1.join().unwrap();
     t2.join().unwrap();
+
+    // Make sure the command process is finished.
+    if let Err(_) = shell.try_wait() {
+        shell.kill().expect("Couldn't kill shell session");
+    }
 }

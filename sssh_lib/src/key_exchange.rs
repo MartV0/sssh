@@ -36,3 +36,23 @@ pub fn generate_key_receiver(mut stream: TcpStream) -> Key {
 
     Key::new(k_send.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+
+    #[test]
+    fn key_exchange_works() {
+        // Setup tcpstreams
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client_stream = std::net::TcpStream::connect(addr).unwrap();
+        let (server_stream, _addr) = listener.accept().unwrap();
+
+        let t1 = thread::spawn(move || generate_key_receiver(client_stream));
+        let t2 = thread::spawn(move || generate_key_sender(server_stream));
+
+        assert_eq!(t1.join().unwrap(), t2.join().unwrap());
+    }
+}

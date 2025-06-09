@@ -5,6 +5,7 @@ use aes::cipher::{
     generic_array::GenericArray,
 };
 
+#[derive(PartialEq, Eq, Debug)]
 pub struct Key {
     bytes: [u8; 32] // 256 bit key
 }

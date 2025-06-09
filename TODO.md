@@ -1,12 +1,12 @@
 # TODO
 
-## Key exchange
+## DONE Key exchange
 
 During the initial handshake a key exchange should occur that can later be used for symmetric encryption.
 This key exchange should be using the KEM (Key Encapsulation) and with a quantum
 safe encryption scheme, likely module lattice(aka kyber).
 
-## Symmetric encryption
+## DONE Symmetric encryption
 After the handshake the actual encrypted connection can begin, symmetrically encrypted with the key from the key exchange.
 This will be encrypted by some block cipher, as far as I know most existing block cipher
 are quantum safe so we can just use something like AES.

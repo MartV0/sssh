@@ -5,4 +5,5 @@ edition = "2024"
 
 [dependencies]
 ml-kem = "0.2.1"
+pty = "0.2.2"
 sssh_lib = { path = "../sssh_lib" }

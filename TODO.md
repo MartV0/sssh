@@ -1,7 +1,6 @@
 # TODO
 
 ## DONE Key exchange
-
 During the initial handshake a key exchange should occur that can later be used for symmetric encryption.
 This key exchange should be using the KEM (Key Encapsulation) and with a quantum
 safe encryption scheme, likely module lattice(aka kyber).
@@ -47,3 +46,6 @@ The server should be multithreaded, this way multiple clients can connect.
 ## Data integrity
 For error correction and detection it would probably be wise if for all packets
 there was some sort of checksum for detecting errors.
+
+## Nice stuff
+- Able to specify custom key paths

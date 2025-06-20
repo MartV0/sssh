@@ -6,4 +6,5 @@ edition = "2024"
 [dependencies]
 crossterm = "0.29.0"
 ml-kem = "0.2.1"
+signal-hook = "0.3.18"
 sssh_lib = { path = "../sssh_lib" }

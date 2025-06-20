@@ -1,6 +1,7 @@
 use pty::fork::{Fork, Master};
-use sssh_lib::buffer_threads::{create_decrypt_thread, create_encrypt_thread};
+use sssh_lib::buffer_threads::{Packet, create_decrypt_thread, create_encrypt_thread};
 use sssh_lib::{key_exchange, symmetric_encryption};
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::AsRawFd;
 use std::process::Command;
@@ -42,13 +43,54 @@ fn handle_connection(stream: TcpStream) {
     }
 }
 
+// Return closure that gets a packet from master tty
+fn get_packet(mut master: impl Read + Send + 'static) -> impl FnMut() -> Packet + Send + 'static {
+    let mut buffer = [0u8; 1 << 14]; // TODO: flexible size
+
+    move || {
+        match master.read(&mut buffer) {
+            Ok(0) => Packet::Signal(0),
+            Ok(len) => Packet::Data(buffer[..len].to_vec()),
+            Err(e) => {
+                eprintln!("Error reading from master: {e}");
+                Packet::Signal(0) // TODO: error other than just shutdown
+            }
+        }
+    }
+}
+
+// Handle a packet from the client, write to tty
+fn handle_packet(
+    mut master: impl Write + Send + 'static,
+) -> impl FnMut(Packet) -> bool + Send + 'static {
+    move |packet| {
+        match packet {
+            Packet::Data(data) => {
+                if let Err(e) = master.write_all(&data) {
+                    eprintln!("Error: cannot write to master: {e}");
+                    return false;
+                }
+                if let Err(e) = master.flush() {
+                    eprintln!("Error: cannot flush master: {e}");
+                    return false;
+                }
+                true
+            }
+            Packet::Signal(signal) => {
+                eprintln!("Error: Server got signal: {}", signal); // TODO:
+                signal != 0 // 0 is shutdown
+            }
+        }
+    }
+}
+
 fn handle_parent(stream: TcpStream, master: Master, key: &symmetric_encryption::Key) {
     let stream_clone = stream.try_clone().expect("Failed to clone stream");
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
 
-    let t1 = create_decrypt_thread(stream, master, key, shutdown_flag.clone());
-    let t2 = create_encrypt_thread(stream_clone, master, key, shutdown_flag.clone());
+    let t1 = create_decrypt_thread(stream, key, shutdown_flag.clone(), handle_packet(master));
+    let t2 = create_encrypt_thread(stream_clone, key, shutdown_flag.clone(), get_packet(master));
 
     t1.join().expect("Failed to join decrypt thread");
     t2.join().expect("Failed to join encrypt thread");

@@ -1,17 +1,18 @@
+use anyhow;
 use ml_dsa;
-use ml_dsa::KeyGen;
+use ml_dsa::signature::{Signer, Verifier};
+use ml_dsa::{KeyGen, Signature};
 use std::array::TryFromSliceError;
 use std::fmt;
-use anyhow;
 
 type Algorithm = ml_dsa::MlDsa44;
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct PrivateKey {
     key: ml_dsa::SigningKey<Algorithm>,
 }
 
-#[derive(PartialEq, Debug)]
+#[derive(PartialEq, Debug, Clone)]
 pub struct PublicKey {
     key: ml_dsa::VerifyingKey<Algorithm>,
 }
@@ -28,6 +29,38 @@ pub fn generate_key_pair() -> KeyPair {
     let public = key_pair.verifying_key().clone();
     let private = key_pair.signing_key().clone();
     (PublicKey { key: public }, PrivateKey { key: private })
+}
+
+impl PublicKey {
+    pub const KEY_BUFFER_SIZE: usize = 1312;
+
+    pub fn to_bytes(&self) -> [u8; Self::KEY_BUFFER_SIZE] {
+        self.key.encode().0
+    }
+
+    pub fn try_from_bytes(bytes: &[u8]) -> Result<PublicKey, anyhow::Error> {
+        Ok(PublicKey {
+            key: <ml_dsa::VerifyingKey<Algorithm>>::decode(
+                &(<ml_dsa::EncodedVerifyingKey<Algorithm>>::try_from(bytes)?),
+            ),
+        })
+    }
+
+    pub fn verify(&self, content: &[u8], signature: &[u8]) -> Result<(), anyhow::Error> {
+        let signature: Signature<Algorithm> = ml_dsa::Signature::try_from(signature)
+            .map_err(|_| anyhow::anyhow!("Failed to convert to signature"))?;
+        self.key
+            .verify(content, &signature)
+            .map_err(|_| anyhow::anyhow!("Signature not valid for this public key"))
+    }
+}
+
+pub const SING_SIZE: usize = 2420;
+
+impl PrivateKey {
+    pub fn sign(&self, buffer: &[u8]) -> [u8; SING_SIZE] {
+        self.key.sign(buffer).encode().0
+    }
 }
 
 impl fmt::Display for PublicKey {
@@ -63,7 +96,8 @@ impl std::str::FromStr for PublicKey {
             |bytes: &[u8]| <ml_dsa::EncodedVerifyingKey<Algorithm>>::try_from(bytes),
             |encoded| <ml_dsa::VerifyingKey<Algorithm>>::decode(encoded),
             STRING_PREFIX_PUB,
-        ).map(| key | PublicKey { key })
+        )
+        .map(|key| PublicKey { key })
     }
 }
 
@@ -76,7 +110,8 @@ impl std::str::FromStr for PrivateKey {
             |bytes: &[u8]| <ml_dsa::EncodedSigningKey<Algorithm>>::try_from(bytes),
             |encoded| <ml_dsa::SigningKey<Algorithm>>::decode(encoded),
             STRING_PREFIX_PRIV,
-        ).map(| key | PrivateKey { key })
+        )
+        .map(|key| PrivateKey { key })
     }
 }
 
@@ -89,9 +124,9 @@ fn parse_key<Encoded, Decoded>(
 ) -> Result<Decoded, anyhow::Error> {
     let prefix = &s[..string_prefix.len()];
     if prefix != string_prefix {
-        return Err(
-            anyhow::anyhow!("Incorrect string prefix. Found {prefix}, expected {STRING_PREFIX_PUB}"),
-        );
+        return Err(anyhow::anyhow!(
+            "Incorrect string prefix. Found {prefix}, expected {STRING_PREFIX_PUB}"
+        ));
     }
     let key = &s[string_prefix.len()..];
     let bytes = from_hexadecimal(key)?;
@@ -113,7 +148,7 @@ mod tests {
     use super::*;
     use std::str::FromStr;
 
-    struct TestBytes ([u8; 8]);
+    struct TestBytes([u8; 8]);
 
     impl fmt::Display for TestBytes {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

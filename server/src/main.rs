@@ -32,11 +32,11 @@ fn handle_connection(stream: TcpStream) {
     // The process is now forked with 2 instances
     // one is Parent one is Child
     match &fork {
-        pty::fork::Fork::Parent(_pid_t, master) => {
+        Fork::Parent(_pid_t, master) => {
             println!("Forked with PID: {}", _pid_t);
             handle_parent(stream, *master, &key);
         }
-        pty::fork::Fork::Child(slave) => {
+        Fork::Child(slave) => {
             println!("Forked child with FD: {}", slave.as_raw_fd());
             handle_child();
         }
@@ -101,10 +101,6 @@ fn handle_parent(stream: TcpStream, master: Master, key: &symmetric_encryption::
 }
 
 fn handle_child() {
-    unsafe {
-        std::env::set_var("TERM", "xterm-256color");
-    }
-
     let mut child = Command::new("bash")
         .env("TERM", "xterm-256color")
         .spawn()

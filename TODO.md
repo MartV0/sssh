@@ -49,3 +49,4 @@ there was some sort of checksum for detecting errors.
 
 ## Nice stuff
 - Able to specify custom key paths
+- Add timeouts to stuff zo we don't wait indefinitely for key exchange for example

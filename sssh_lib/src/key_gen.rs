@@ -5,7 +5,7 @@ use ml_dsa::{KeyGen, Signature};
 use std::array::TryFromSliceError;
 use std::fmt;
 
-type Algorithm = ml_dsa::MlDsa44;
+type Algorithm = ml_dsa::MlDsa65;
 
 #[derive(PartialEq, Debug, Clone)]
 pub struct PrivateKey {
@@ -32,7 +32,7 @@ pub fn generate_key_pair() -> KeyPair {
 }
 
 impl PublicKey {
-    pub const KEY_BUFFER_SIZE: usize = 1312;
+    pub const KEY_BUFFER_SIZE: usize = 1952;
 
     pub fn to_bytes(&self) -> [u8; Self::KEY_BUFFER_SIZE] {
         self.key.encode().0
@@ -55,10 +55,10 @@ impl PublicKey {
     }
 }
 
-pub const SING_SIZE: usize = 2420;
+pub const SIGN_SIZE: usize = 3309;
 
 impl PrivateKey {
-    pub fn sign(&self, buffer: &[u8]) -> [u8; SING_SIZE] {
+    pub fn sign(&self, buffer: &[u8]) -> [u8; SIGN_SIZE] {
         self.key.sign(buffer).encode().0
     }
 }
@@ -176,5 +176,23 @@ mod tests {
         let (_, private) = generate_key_pair();
         let encoded = private.to_string();
         assert_eq!(private, PrivateKey::from_str(&encoded).unwrap());
+    }
+    
+    #[test]
+    fn sign_and_verify_works() {
+        let (public, private) = generate_key_pair();
+        let message = [1, 10, 40, 10, 250, 103, 42, 31, 41];
+        let signature = private.sign(&message);
+        public.verify(&message, &signature).expect("verification should be successful");
+    }
+    
+    #[test]
+    fn sign_and_verify_reports_failure() {
+        let (public, private) = generate_key_pair();
+        let message = [1, 10, 40, 10, 250, 103, 42, 31, 41];
+        let signature = private.sign(&message);
+        let mut wrong_signature = signature;
+        wrong_signature[0] = !wrong_signature[0];
+        assert!(public.verify(&message, &wrong_signature).is_err());
     }
 }

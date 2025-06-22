@@ -1,13 +1,35 @@
 use crate::key_gen::{PrivateKey, PublicKey};
-use std::path::{Path, PathBuf};
 use anyhow;
-use std::fs;
-use std::str::FromStr;
 use std::env::home_dir;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 const DEFAULT_CLIENT_DIR: &str = ".sssh";
 const DEFAULT_CLIENT_FILE_NAME_PUB: &str = "public-key";
 const DEFAULT_CLIENT_FILE_NAME_PRIVATE: &str = "private-key";
+
+const DEFAULT_SERVER_DIR: &str = ".sssh-server";
+const DEFAULT_TRUSTED_KEYS_SERVER: &str = "authorized-keys";
+
+pub fn default_trusted_keys_path() -> PathBuf {
+    let mut home_dir = home_dir().unwrap();
+    home_dir.push(DEFAULT_SERVER_DIR);
+    home_dir.push(DEFAULT_TRUSTED_KEYS_SERVER);
+    home_dir
+}
+
+/// Read all public keys in a directory
+pub fn read_keys_from_dir(path: &Path) -> Vec<PublicKey> {
+    let dirs = match fs::read_dir(path) {
+        Ok(iter) => iter,
+        Err(_) => return vec![],
+    };
+
+    dirs.flatten()
+        .flat_map(|dir| read_public_key(&dir.path()))
+        .collect()
+}
 
 pub fn default_path_client() -> PathBuf {
     let mut home_dir = home_dir().unwrap();

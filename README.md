@@ -1,5 +1,7 @@
 # Proposal
 
+**PROJECT REPORT IN REPORT.pdf**
+
 From Martijn Voordouw (2931044) and Fyor Lambermont (0022497)
 
 ## Problem statement

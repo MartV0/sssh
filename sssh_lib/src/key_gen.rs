@@ -177,15 +177,17 @@ mod tests {
         let encoded = private.to_string();
         assert_eq!(private, PrivateKey::from_str(&encoded).unwrap());
     }
-    
+
     #[test]
     fn sign_and_verify_works() {
         let (public, private) = generate_key_pair();
         let message = [1, 10, 40, 10, 250, 103, 42, 31, 41];
         let signature = private.sign(&message);
-        public.verify(&message, &signature).expect("verification should be successful");
+        public
+            .verify(&message, &signature)
+            .expect("verification should be successful");
     }
-    
+
     #[test]
     fn sign_and_verify_reports_failure() {
         let (public, private) = generate_key_pair();

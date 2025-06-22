@@ -78,6 +78,12 @@ pub fn create_encrypt_thread(
         while !shutdown_flag.load(Ordering::SeqCst) {
             let packet = get_packet();
 
+            if let Packet::Data(data) = &packet {
+                if data.is_empty() {
+                    continue; // Skip sending empty packets
+                }
+            }
+
             // Serialize with bincode
             let encoded = match encode_to_vec(&packet, config) {
                 Ok(data) => data,

@@ -1,17 +1,16 @@
-use anyhow;
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+use signal_hook::{consts::signal::*, iterator::Signals};
 use sssh_lib::authentication;
 use sssh_lib::buffer_threads::{Packet, create_decrypt_thread, create_encrypt_thread};
 use sssh_lib::key_exchange::generate_key_sender;
 use sssh_lib::key_gen::KeyPair;
 use sssh_lib::key_gen_io;
 use sssh_lib::symmetric_encryption::Cipher;
-use signal_hook::{consts::signal::*, iterator::Signals};
+use std::io;
 use std::io::{Read, Write, stdin, stdout};
 use std::net::TcpStream;
 use std::sync::mpsc;
 use std::sync::{Arc, atomic::AtomicBool};
-use std::io;
 use std::thread;
 
 fn main() {
@@ -42,24 +41,37 @@ fn signal_listener(tx: mpsc::Sender<Packet>) {
     });
 }
 
+fn stdin_listener(tx: mpsc::Sender<Packet>) {
+    thread::spawn(move || {
+        let mut buffer = [0u8; 1 << 14]; // TODO: flexible size
+        loop {
+            let len = stdin().read(&mut buffer).expect("Error: stdin failed");
+            if len == 0 {
+                eprintln!("Error: stdin empty");
+                tx.send(Packet::Signal(0)).expect("Failed to send shutdown");
+                break; // Shutdown
+            } else {
+                tx.send(Packet::Data(buffer[..len].to_vec()))
+                    .expect("Failed to send packet");
+            }
+        }
+    });
+}
+
 /// Read from stdin and make a packet to send to the server
-fn get_packet(rx: mpsc::Receiver<Packet>) -> impl FnMut() -> Packet {
+fn get_packet(
+    signal_rx: mpsc::Receiver<Packet>,
+    stdin_rx: mpsc::Receiver<Packet>,
+) -> impl FnMut() -> Packet {
     // Closure to read from stdin and return a Packet
     move || -> Packet {
         // Check whether there's a signal, skipping if nothing has been added to the channel
-        if let Ok(packet) = rx.try_recv() {
-            return packet; // Immediately send detected signal
-        }
-
-        // No signal, read stdin
-        let mut buffer = [0u8; 1 << 14]; // TODO: flexible
-        let len = stdin().read(&mut buffer).expect("Error: stdin failed");
-
-        if len == 0 {
-            eprintln!("Error: stdin empty");
-            Packet::Signal(0) // Shutdown
+        if let Ok(packet) = signal_rx.try_recv() {
+            packet
+        } else if let Ok(packet) = stdin_rx.try_recv() {
+            packet
         } else {
-            Packet::Data(buffer[..len].to_vec())
+            Packet::Data(vec![]) // Nothing, empty packet
         }
     }
 }
@@ -72,10 +84,7 @@ fn handle_packet(packet: Packet) -> bool {
             stdout().flush().expect("stdout flush failed");
             true
         }
-        Packet::Signal(signal) => {
-            eprintln!("Client got signal: {}", signal); // TODO: remove debug line
-            signal != 0
-        }
+        Packet::Signal(signal) => signal != 0,
         Packet::Resize(_, _) => {
             eprintln!("Error: Resize from server?");
             true
@@ -103,10 +112,17 @@ fn handle_connection(stream: TcpStream) {
 
     // Listens to signals like SIGWINCH
     // mpsc works as a message queue
-    let (tx, rx) = mpsc::channel();
-    signal_listener(tx);
+    let (signal_tx, signal_rx) = mpsc::channel();
+    signal_listener(signal_tx);
+    let (stdin_tx, stdin_rx) = mpsc::channel();
+    stdin_listener(stdin_tx);
 
-    let t1 = create_encrypt_thread(stream, &key, shutdown_flag.clone(), get_packet(rx));
+    let t1 = create_encrypt_thread(
+        stream,
+        &key,
+        shutdown_flag.clone(),
+        get_packet(signal_rx, stdin_rx),
+    );
     let t2 = create_decrypt_thread(cloned_stream, &key, shutdown_flag.clone(), handle_packet);
 
     t1.join().unwrap();
@@ -122,10 +138,8 @@ fn read_keys() -> Result<KeyPair, anyhow::Error> {
 }
 
 fn verify_server(stream: TcpStream, cipher: &mut Cipher) -> Result<(), anyhow::Error> {
-    let public_key = authentication::verify(
-        stream.try_clone().expect("Failed to clone stream"),
-        cipher,
-    )?;
+    let public_key =
+        authentication::verify(stream.try_clone().expect("Failed to clone stream"), cipher)?;
     let path2 = key_gen_io::default_trusted_keys_path_client();
     let trusted_keys = key_gen_io::read_keys_from_dir(&path2);
     if trusted_keys.contains(&public_key) {
@@ -149,10 +163,8 @@ fn verify_server(stream: TcpStream, cipher: &mut Cipher) -> Result<(), anyhow::E
                 let path = key_gen_io::new_trusted_key_path_client();
                 println!("Putting servers new key in: {path:?}");
                 key_gen_io::write_public_key(&path, &public_key)
-            },
-            _ => {
-                Err(anyhow::anyhow!("Key was not trusted by the user"))
             }
+            _ => Err(anyhow::anyhow!("Key was not trusted by the user")),
         }
     }
 }

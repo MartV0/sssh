@@ -2,14 +2,13 @@ use pty::fork::{Fork, Master};
 use sssh_lib::buffer_threads::{Packet, create_decrypt_thread, create_encrypt_thread};
 use sssh_lib::key_gen::{self, KeyPair};
 use sssh_lib::key_gen_io;
-use sssh_lib::{key_exchange, symmetric_encryption, authentication};
 use sssh_lib::symmetric_encryption::Cipher;
+use sssh_lib::{authentication, key_exchange, symmetric_encryption};
+use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::io::AsRawFd;
 use std::process::Command;
 use std::sync::{Arc, atomic::AtomicBool};
-use std::fs;
 
 fn main() {
     let listener = TcpListener::bind("127.0.0.1:2222").unwrap();
@@ -19,7 +18,9 @@ fn main() {
             Ok(s) => {
                 let peer = s.peer_addr().unwrap();
                 println!("Accepted connection from {peer}");
-                handle_connection(s);
+                std::thread::spawn(move || {
+                    handle_connection(s);
+                });
             }
             Err(e) => {
                 eprintln!("Failed to accept connection: {e}");
@@ -32,34 +33,30 @@ fn main() {
 fn handle_connection(stream: TcpStream) {
     let key = key_exchange::generate_key_receiver(stream.try_clone().unwrap());
     let mut cipher = Cipher::new(&key);
-    let incoming_id = authentication::verify(stream.try_clone().unwrap(), &mut cipher).expect("client failed authentication");
+    let incoming_id = authentication::verify(stream.try_clone().unwrap(), &mut cipher)
+        .expect("client failed authentication");
     let trusted_keys_dir = &key_gen_io::default_trusted_keys_path_server();
-    if !key_gen_io::read_keys_from_dir(trusted_keys_dir).contains(&incoming_id){
+    if !key_gen_io::read_keys_from_dir(trusted_keys_dir).contains(&incoming_id) {
         println!("Client key not in trusted keys directory: {trusted_keys_dir:?}");
         return; // TODO: turns this into an error
     }
     let keypair = read_or_create_key();
-    let authentication_result = authentication::authenticate(&keypair, stream.try_clone().unwrap(), &mut cipher);
+    let authentication_result =
+        authentication::authenticate(&keypair, stream.try_clone().unwrap(), &mut cipher);
     authentication_result.expect("server failed to authenticate");
     let fork = Fork::from_ptmx().unwrap();
 
     // The process is now forked with 2 instances
     // one is Parent one is Child
     match &fork {
-        Fork::Parent(pid_t, master) => {
-            println!("Forked with PID: {}", pid_t);
-            handle_parent(stream, *master, &key);
-        }
-        Fork::Child(slave) => {
-            println!("Forked child with FD: {}", slave.as_raw_fd());
-            handle_child();
-        }
+        Fork::Parent(_pid_t, master) => handle_parent(stream, *master, &key),
+        Fork::Child(_slave) => handle_child(),
     }
 }
 
 // Return closure that gets a packet from master tty
 fn get_packet(mut master: impl Read + Send + 'static) -> impl FnMut() -> Packet + Send + 'static {
-    let mut buffer = [0u8; 1 << 14]; // TODO: flexible size
+    let mut buffer = [0u8; 1 << 14];
 
     move || {
         match master.read(&mut buffer) {
@@ -130,10 +127,13 @@ fn read_or_create_key() -> KeyPair {
     match (public_key, private_key) {
         (Ok(public_key), Ok(private_key)) => (public_key, private_key),
         _ => {
-            fs::create_dir_all(&key_gen_io::default_path_server()).expect("failed to create server directory");
+            fs::create_dir_all(&key_gen_io::default_path_server())
+                .expect("failed to create server directory");
             let (public_key, private_key) = key_gen::generate_key_pair();
-            key_gen_io::write_public_key(&key_gen_io::default_public_path_server(), &public_key).expect("failed to write public key");
-            key_gen_io::write_private_key(&key_gen_io::default_private_path_server(), &private_key).expect("failed to write private key");
+            key_gen_io::write_public_key(&key_gen_io::default_public_path_server(), &public_key)
+                .expect("failed to write public key");
+            key_gen_io::write_private_key(&key_gen_io::default_private_path_server(), &private_key)
+                .expect("failed to write private key");
             (public_key, private_key)
         }
     }

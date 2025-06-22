@@ -15,6 +15,7 @@ use std::thread::JoinHandle;
 pub enum Packet {
     Data(Vec<u8>),
     Signal(i32),
+    Resize(u16, u16),
 }
 
 pub fn create_decrypt_thread(

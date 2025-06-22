@@ -80,6 +80,10 @@ fn handle_packet(
                 eprintln!("Error: Server got signal: {}", signal); // TODO:
                 signal != 0 // 0 is shutdown
             }
+            Packet::Resize(_, _) => {
+                eprintln!("No resize yet"); // TODO: use a bty that can actually resize
+                true
+            }
         }
     }
 }

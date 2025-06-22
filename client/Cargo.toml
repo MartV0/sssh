@@ -7,3 +7,4 @@ edition = "2024"
 crossterm = "0.29.0"
 ml-kem = "0.2.1"
 sssh_lib = { path = "../sssh_lib" }
+anyhow = "1.0.98"

@@ -1,6 +1,8 @@
 use pty::fork::{Fork, Master};
 use sssh_lib::buffer_threads::{create_decrypt_thread, create_encrypt_thread};
-use sssh_lib::{key_exchange, symmetric_encryption};
+use sssh_lib::key_gen_io;
+use sssh_lib::{key_exchange, symmetric_encryption, authentication};
+use sssh_lib::symmetric_encryption::Cipher;
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::AsRawFd;
 use std::process::Command;
@@ -26,6 +28,12 @@ fn main() {
 
 fn handle_connection(stream: TcpStream) {
     let key = key_exchange::generate_key_receiver(stream.try_clone().unwrap());
+    let incoming_id = authentication::verify(stream.try_clone().unwrap(), Cipher::new(&key)).expect("client failed authentication");
+    let trusted_keys_dir = &key_gen_io::default_trusted_keys_path();
+    if !key_gen_io::read_keys_from_dir(trusted_keys_dir).contains(&incoming_id){
+        println!("Client key not in trusted keys directory: {trusted_keys_dir:?}");
+        return; // TODO: turns this into an error
+    }
     let fork = Fork::from_ptmx().unwrap();
 
     // The process is now forked with 2 instances

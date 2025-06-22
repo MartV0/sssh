@@ -1,20 +1,17 @@
-use std::fmt;
 use aes::Aes256;
-use aes::cipher::{
-    BlockEncrypt, BlockDecrypt, KeyInit,
-    generic_array::GenericArray,
-};
+use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit, generic_array::GenericArray};
+use std::fmt;
 
 #[derive(PartialEq, Eq, Debug)]
 pub struct Key {
-    bytes: [u8; 32] // 256 bit key
+    bytes: [u8; 32], // 256 bit key
 }
 
 impl Key {
     pub fn new(bytes: [u8; 32]) -> Key {
         Key { bytes }
     }
-    
+
     fn bytes(self: &Key) -> &[u8] {
         &self.bytes
     }
@@ -31,14 +28,13 @@ impl fmt::Display for Key {
 
 #[derive(Clone)]
 pub struct Cipher {
-    cipher: Aes256
+    cipher: Aes256,
 }
 
 impl Cipher {
     /// Encrypt a buffer, assumes the buffer has size that is a multiple of block_size
     pub fn encrypt_buffer(self: &Cipher, mut buffer: &mut [u8]) {
-        while let Some((block, rest)) = buffer.split_at_mut_checked(Cipher::block_size())
-        {
+        while let Some((block, rest)) = buffer.split_at_mut_checked(Cipher::block_size()) {
             self.cipher.encrypt_block(block.into());
             buffer = rest;
         }
@@ -46,22 +42,22 @@ impl Cipher {
 
     /// Decrypt a buffer, assumes the buffer has size that is a multiple of block_size
     pub fn decrypt_buffer(self: &Cipher, mut buffer: &mut [u8]) {
-        while let Some((block, rest)) = buffer.split_at_mut_checked(Cipher::block_size())
-        {
+        while let Some((block, rest)) = buffer.split_at_mut_checked(Cipher::block_size()) {
             self.cipher.decrypt_block(block.into());
             buffer = rest;
         }
     }
-    
+
     pub fn new(key: &Key) -> Cipher {
-        Cipher { cipher: Aes256::new(&GenericArray::from_slice(key.bytes())) }
+        Cipher {
+            cipher: Aes256::new(GenericArray::from_slice(key.bytes())),
+        }
     }
 
     pub const fn block_size() -> usize {
         16
     }
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -32,11 +32,13 @@ fn main() {
 
 fn handle_connection(stream: TcpStream) {
     // Key exchange
-    let key = key_exchange::generate_key_receiver(stream.try_clone().unwrap()).expect("failed to create shared secret");
+    let key = key_exchange::generate_key_receiver(stream.try_clone().unwrap())
+        .expect("failed to create shared secret");
     let mut cipher = Cipher::new(&key);
 
     // Client authentication
-    let incoming_id = authentication::verify(stream.try_clone().unwrap(), &mut cipher).expect("client failed authentication");
+    let incoming_id = authentication::verify(stream.try_clone().unwrap(), &mut cipher)
+        .expect("client failed authentication");
     let trusted_keys_dir = &key_gen_io::default_trusted_keys_path_server();
     if !key_gen_io::read_keys_from_dir(trusted_keys_dir).contains(&incoming_id) {
         println!("Client key not in trusted keys directory: {trusted_keys_dir:?}");
@@ -108,8 +110,18 @@ fn handle_parent(stream: TcpStream, master: Master, cipher: Cipher) {
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
 
-    let t1 = create_decrypt_thread(stream, cipher.clone(), shutdown_flag.clone(), handle_packet(master));
-    let t2 = create_encrypt_thread(stream_clone, cipher, shutdown_flag.clone(), get_packet(master));
+    let t1 = create_decrypt_thread(
+        stream,
+        cipher.clone(),
+        shutdown_flag.clone(),
+        handle_packet(master),
+    );
+    let t2 = create_encrypt_thread(
+        stream_clone,
+        cipher,
+        shutdown_flag.clone(),
+        get_packet(master),
+    );
 
     t1.join().expect("Failed to join decrypt thread");
     t2.join().expect("Failed to join encrypt thread");
@@ -132,7 +144,7 @@ fn read_or_create_key() -> KeyPair {
     match (public_key, private_key) {
         (Ok(public_key), Ok(private_key)) => (public_key, private_key),
         _ => {
-            fs::create_dir_all(&key_gen_io::default_path_server())
+            fs::create_dir_all(key_gen_io::default_path_server())
                 .expect("failed to create server directory");
             let (public_key, private_key) = key_gen::generate_key_pair();
             key_gen_io::write_public_key(&key_gen_io::default_public_path_server(), &public_key)

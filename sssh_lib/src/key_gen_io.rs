@@ -84,7 +84,7 @@ pub fn new_trusted_key_path_client() -> PathBuf {
         if !fs::exists(&path).expect("failed to check if path exists") {
             return path;
         }
-    };
+    }
     panic!("failed to find new path");
 }
 

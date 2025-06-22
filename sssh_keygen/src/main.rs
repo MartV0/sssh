@@ -1,8 +1,9 @@
-use sssh_lib::{ key_gen, key_gen_io };
+use sssh_lib::{key_gen, key_gen_io};
 use std::fs;
 
 fn main() {
-    fs::create_dir_all( key_gen_io::default_path_client()).expect("Failed to create default .sssh path");
+    fs::create_dir_all(key_gen_io::default_path_client())
+        .expect("Failed to create default .sssh path");
     let (pub_key, priv_key) = key_gen::generate_key_pair();
     let public_path = &key_gen_io::default_public_path_client();
     let private_path = &key_gen_io::default_private_path_client();

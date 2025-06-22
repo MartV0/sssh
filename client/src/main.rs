@@ -94,7 +94,8 @@ fn handle_packet(packet: Packet) -> bool {
 
 fn handle_connection(stream: TcpStream) {
     // Key exchange
-    let key = generate_key_sender(stream.try_clone().expect("Failed to clone stream")).expect("failed to create key");
+    let key = generate_key_sender(stream.try_clone().expect("Failed to clone stream"))
+        .expect("failed to create key");
     let mut cipher = Cipher::new(&key);
 
     // Client authentication
@@ -108,7 +109,6 @@ fn handle_connection(stream: TcpStream) {
     // Client server verification
     verify_server(stream.try_clone().unwrap(), &mut cipher).expect("Server failed authentication");
 
-
     // To ensure both threads exit when one does
     let shutdown_flag = Arc::new(AtomicBool::new(false));
 
@@ -121,7 +121,12 @@ fn handle_connection(stream: TcpStream) {
 
     enable_raw_mode().expect("Failed to enable raw mode");
     let cloned_stream = stream.try_clone().expect("Failed to clone stream");
-    let t1 = create_encrypt_thread(stream, cipher.clone(), shutdown_flag.clone(), get_packet(signal_rx, stdin_rx));
+    let t1 = create_encrypt_thread(
+        stream,
+        cipher.clone(),
+        shutdown_flag.clone(),
+        get_packet(signal_rx, stdin_rx),
+    );
     let t2 = create_decrypt_thread(cloned_stream, cipher, shutdown_flag.clone(), handle_packet);
 
     t1.join().unwrap();

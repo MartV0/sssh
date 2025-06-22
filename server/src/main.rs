@@ -1,9 +1,10 @@
 use pty::fork::{Fork, Master};
-use sssh_lib::buffer_threads::{create_decrypt_thread, create_encrypt_thread};
+use sssh_lib::buffer_threads::{Packet, create_decrypt_thread, create_encrypt_thread};
 use sssh_lib::key_gen::{self, KeyPair};
 use sssh_lib::key_gen_io;
 use sssh_lib::{key_exchange, symmetric_encryption, authentication};
 use sssh_lib::symmetric_encryption::Cipher;
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::io::AsRawFd;
 use std::process::Command;
@@ -45,13 +46,58 @@ fn handle_connection(stream: TcpStream) {
     // The process is now forked with 2 instances
     // one is Parent one is Child
     match &fork {
-        pty::fork::Fork::Parent(_pid_t, master) => {
-            println!("Forked with PID: {}", _pid_t);
+        Fork::Parent(pid_t, master) => {
+            println!("Forked with PID: {}", pid_t);
             handle_parent(stream, *master, &key);
         }
-        pty::fork::Fork::Child(slave) => {
+        Fork::Child(slave) => {
             println!("Forked child with FD: {}", slave.as_raw_fd());
             handle_child();
+        }
+    }
+}
+
+// Return closure that gets a packet from master tty
+fn get_packet(mut master: impl Read + Send + 'static) -> impl FnMut() -> Packet + Send + 'static {
+    let mut buffer = [0u8; 1 << 14]; // TODO: flexible size
+
+    move || {
+        match master.read(&mut buffer) {
+            Ok(0) => Packet::Signal(0),
+            Ok(len) => Packet::Data(buffer[..len].to_vec()),
+            Err(e) => {
+                eprintln!("Error reading from master: {e}");
+                Packet::Signal(0) // TODO: error other than just shutdown
+            }
+        }
+    }
+}
+
+// Handle a packet from the client, write to tty
+fn handle_packet(
+    mut master: impl Write + Send + 'static,
+) -> impl FnMut(Packet) -> bool + Send + 'static {
+    move |packet| {
+        match packet {
+            Packet::Data(data) => {
+                if let Err(e) = master.write_all(&data) {
+                    eprintln!("Error: cannot write to master: {e}");
+                    return false;
+                }
+                if let Err(e) = master.flush() {
+                    eprintln!("Error: cannot flush master: {e}");
+                    return false;
+                }
+                true
+            }
+            Packet::Signal(signal) => {
+                eprintln!("Error: Server got signal: {}", signal); // TODO:
+                signal != 0 // 0 is shutdown
+            }
+            Packet::Resize(_, _) => {
+                eprintln!("No resize yet"); // TODO: use a bty that can actually resize
+                true
+            }
         }
     }
 }
@@ -61,18 +107,14 @@ fn handle_parent(stream: TcpStream, master: Master, key: &symmetric_encryption::
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
 
-    let t1 = create_decrypt_thread(stream, master, key, shutdown_flag.clone());
-    let t2 = create_encrypt_thread(stream_clone, master, key, shutdown_flag.clone());
+    let t1 = create_decrypt_thread(stream, key, shutdown_flag.clone(), handle_packet(master));
+    let t2 = create_encrypt_thread(stream_clone, key, shutdown_flag.clone(), get_packet(master));
 
     t1.join().expect("Failed to join decrypt thread");
     t2.join().expect("Failed to join encrypt thread");
 }
 
 fn handle_child() {
-    unsafe {
-        std::env::set_var("TERM", "xterm-256color");
-    }
-
     let mut child = Command::new("bash")
         .env("TERM", "xterm-256color")
         .spawn()

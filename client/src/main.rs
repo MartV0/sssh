@@ -94,7 +94,7 @@ fn handle_packet(packet: Packet) -> bool {
 
 fn handle_connection(stream: TcpStream) {
     // Key exchange
-    let key = generate_key_sender(stream.try_clone().expect("Failed to clone stream"));
+    let key = generate_key_sender(stream.try_clone().expect("Failed to clone stream")).expect("failed to create key");
     let mut cipher = Cipher::new(&key);
 
     // Client authentication

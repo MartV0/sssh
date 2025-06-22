@@ -32,7 +32,7 @@ fn main() {
 
 fn handle_connection(stream: TcpStream) {
     // Key exchange
-    let key = key_exchange::generate_key_receiver(stream.try_clone().unwrap());
+    let key = key_exchange::generate_key_receiver(stream.try_clone().unwrap()).expect("failed to create shared secret");
     let mut cipher = Cipher::new(&key);
 
     // Client authentication

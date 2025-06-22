@@ -18,7 +18,7 @@ const fn padd_size(size: usize) -> usize {
 }
 
 /// Authenticate using the given keypair
-pub fn authenticate(key_pair: &KeyPair, mut tcp_stream: TcpStream, cipher: Cipher) -> Result<(), anyhow::Error> {
+pub fn authenticate(key_pair: &KeyPair, mut tcp_stream: TcpStream, cipher: &mut Cipher) -> Result<(), anyhow::Error> {
     // Send public key
     let (public_key, private_key) = key_pair;
     let mut key_buffer = [0u8; padd_size(PublicKey::KEY_BUFFER_SIZE)];
@@ -49,7 +49,7 @@ pub fn authenticate(key_pair: &KeyPair, mut tcp_stream: TcpStream, cipher: Ciphe
 }
 
 /// Verify an incoming authentication, returns the public key if authentication was successful
-pub fn verify(mut tcp_stream: TcpStream, cipher: Cipher) -> Result<PublicKey, anyhow::Error> {
+pub fn verify(mut tcp_stream: TcpStream, cipher: &mut Cipher) -> Result<PublicKey, anyhow::Error> {
     // Receive public key
     let mut key_buf = [0u8; padd_size(PublicKey::KEY_BUFFER_SIZE)];
     tcp_stream.read_exact(&mut key_buf)?;
@@ -109,8 +109,8 @@ mod tests {
         let key_pair = key_gen::generate_key_pair();
 
         let cloned_key = key_pair.clone();
-        let t1 = thread::spawn(move || authenticate(&cloned_key, client_stream, create_cipher()));
-        let t2 = thread::spawn(move || verify(server_stream, create_cipher()));
+        let t1 = thread::spawn(move || authenticate(&cloned_key, client_stream, &mut create_cipher()));
+        let t2 = thread::spawn(move || verify(server_stream, &mut create_cipher()));
 
         t1.join().unwrap().unwrap();
         assert_eq!(key_pair.0, t2.join().unwrap().unwrap());
@@ -133,8 +133,8 @@ mod tests {
         }
         let wrong_public_key = PublicKey::try_from_bytes(&bytes).unwrap();
         let cloned_key = (wrong_public_key, private_key).clone();
-        let t1 = thread::spawn(move || authenticate(&cloned_key, client_stream, create_cipher()));
-        let t2 = thread::spawn(move || verify(server_stream, create_cipher()));
+        let t1 = thread::spawn(move || authenticate(&cloned_key, client_stream, &mut create_cipher()));
+        let t2 = thread::spawn(move || verify(server_stream, &mut create_cipher()));
 
         // Both sides should report unsuccesfull authentication
         assert!(t1.join().unwrap().is_err());

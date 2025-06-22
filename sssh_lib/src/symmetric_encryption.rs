@@ -29,6 +29,7 @@ impl fmt::Display for Key {
     }
 }
 
+#[derive(Clone)]
 pub struct Cipher {
     cipher: Aes256
 }

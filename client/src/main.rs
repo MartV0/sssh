@@ -41,7 +41,7 @@ fn signal_listener(tx: mpsc::Sender<Packet>) {
 }
 
 /// Read from stdin and make a packet to send to the server
-fn get_packet(rx: mpsc::Receiver<Packet>) -> impl FnMut() -> Packet + Send + 'static {
+fn get_packet(rx: mpsc::Receiver<Packet>) -> impl FnMut() -> Packet {
     // Closure to read from stdin and return a Packet
     move || -> Packet {
         // Check whether there's a signal, skipping if nothing has been added to the channel

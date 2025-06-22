@@ -32,8 +32,8 @@ fn handle_connection(stream: TcpStream) {
     // The process is now forked with 2 instances
     // one is Parent one is Child
     match &fork {
-        Fork::Parent(_pid_t, master) => {
-            println!("Forked with PID: {}", _pid_t);
+        Fork::Parent(pid_t, master) => {
+            println!("Forked with PID: {}", pid_t);
             handle_parent(stream, *master, &key);
         }
         Fork::Child(slave) => {

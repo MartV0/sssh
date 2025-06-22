@@ -74,6 +74,7 @@ pub fn default_public_path_server() -> PathBuf {
     path
 }
 
+/// Finds a new non used path for a new trusted key
 pub fn new_trusted_key_path_client() -> PathBuf {
     let base_path = default_trusted_keys_path_client();
     fs::create_dir_all(&base_path).expect("failed to create authorized keys folder");

@@ -5,9 +5,10 @@ use ml_kem::{Encoded, EncodedSizeUser, KemCore, MlKem1024, MlKem1024Params};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 
+/// Do a keyexchange with the given tcp connection
+/// Other side should use generate_key_receiver
 pub fn generate_key_sender(mut stream: TcpStream) -> Key {
     let mut rng = rand::thread_rng();
-
     let (dk, ek) = MlKem1024::generate(&mut rng);
 
     let public_buffer = ek.as_bytes();
@@ -24,6 +25,8 @@ pub fn generate_key_sender(mut stream: TcpStream) -> Key {
     Key::new(k_recv.0)
 }
 
+/// Do a keyexchange with the given tcp connection
+/// Other side should use generate_key_sender
 pub fn generate_key_receiver(mut stream: TcpStream) -> Key {
     let mut input_buffer = vec![0; 1568]; // TODO: hardcoded length
     stream.read_exact(&mut input_buffer).unwrap();

@@ -46,6 +46,7 @@ impl PublicKey {
         })
     }
 
+    /// Verify if the signature if valid for a given public key and message content
     pub fn verify(&self, content: &[u8], signature: &[u8]) -> Result<(), anyhow::Error> {
         let signature: Signature<Algorithm> = ml_dsa::Signature::try_from(signature)
             .map_err(|_| anyhow::anyhow!("Failed to convert to signature"))?;
@@ -134,6 +135,7 @@ fn parse_key<Encoded, Decoded>(
     Ok(decode(&encoded_key))
 }
 
+// Convert a hexadecimal encoded string to bytes
 fn from_hexadecimal(s: &str) -> Result<Vec<u8>, std::num::ParseIntError> {
     // Make sure len is divisible by 2
     let len = s.len() / 2 * 2;

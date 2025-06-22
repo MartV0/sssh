@@ -31,21 +31,25 @@ fn main() {
 }
 
 fn handle_connection(stream: TcpStream) {
+    // Key exchange
     let key = key_exchange::generate_key_receiver(stream.try_clone().unwrap());
     let mut cipher = Cipher::new(&key);
-    let incoming_id = authentication::verify(stream.try_clone().unwrap(), &mut cipher)
-        .expect("client failed authentication");
+
+    // Client authentication
+    let incoming_id = authentication::verify(stream.try_clone().unwrap(), &mut cipher).expect("client failed authentication");
     let trusted_keys_dir = &key_gen_io::default_trusted_keys_path_server();
     if !key_gen_io::read_keys_from_dir(trusted_keys_dir).contains(&incoming_id) {
         println!("Client key not in trusted keys directory: {trusted_keys_dir:?}");
         return; // TODO: turns this into an error
     }
+
+    // Server authentication
     let keypair = read_or_create_key();
     let authentication_result =
         authentication::authenticate(&keypair, stream.try_clone().unwrap(), &mut cipher);
     authentication_result.expect("server failed to authenticate");
-    let fork = Fork::from_ptmx().unwrap();
 
+    let fork = Fork::from_ptmx().unwrap();
     // The process is now forked with 2 instances
     // one is Parent one is Child
     match &fork {
@@ -121,6 +125,7 @@ fn handle_child() {
     std::process::exit(0);
 }
 
+/// Create keypair if it doesn't exist yet
 fn read_or_create_key() -> KeyPair {
     let public_key = key_gen_io::read_public_key(&key_gen_io::default_public_path_server());
     let private_key = key_gen_io::read_private_key(&key_gen_io::default_private_path_server());

@@ -17,6 +17,7 @@ pub enum Packet {
     Resize(u16, u16),
 }
 
+/// Creates thread that decrypts incoming data and handle the data
 pub fn create_decrypt_thread(
     mut stream: TcpStream,
     cipher: Cipher,
@@ -62,6 +63,7 @@ pub fn create_decrypt_thread(
     })
 }
 
+/// Creates thread that encrypts data and sends it
 pub fn create_encrypt_thread(
     mut stream: TcpStream,
     cipher: Cipher,

@@ -93,19 +93,21 @@ fn handle_packet(packet: Packet) -> bool {
 }
 
 fn handle_connection(stream: TcpStream) {
+    // Key exchange
     let key = generate_key_sender(stream.try_clone().expect("Failed to clone stream"));
-    let authentication_keys = read_keys().expect("failed to read keys");
     let mut cipher = Cipher::new(&key);
+
+    // Client authentication
+    let authentication_keys = read_keys().expect("failed to read keys");
     authentication::authenticate(
         &authentication_keys,
         stream.try_clone().expect("Failed to clone stream"),
         &mut cipher,
     )
     .expect("Authentication failed");
+    // Client server verification
     verify_server(stream.try_clone().unwrap(), &mut cipher).expect("Server failed authentication");
-    let cloned_stream = stream.try_clone().expect("Failed to clone stream");
 
-    enable_raw_mode().expect("Failed to enable raw mode");
 
     // To ensure both threads exit when one does
     let shutdown_flag = Arc::new(AtomicBool::new(false));
@@ -117,17 +119,13 @@ fn handle_connection(stream: TcpStream) {
     let (stdin_tx, stdin_rx) = mpsc::channel();
     stdin_listener(stdin_tx);
 
-    let t1 = create_encrypt_thread(
-        stream,
-        cipher.clone(),
-        shutdown_flag.clone(),
-        get_packet(signal_rx, stdin_rx),
-    );
+    enable_raw_mode().expect("Failed to enable raw mode");
+    let cloned_stream = stream.try_clone().expect("Failed to clone stream");
+    let t1 = create_encrypt_thread(stream, cipher.clone(), shutdown_flag.clone(), get_packet(signal_rx, stdin_rx));
     let t2 = create_decrypt_thread(cloned_stream, cipher, shutdown_flag.clone(), handle_packet);
 
     t1.join().unwrap();
     t2.join().unwrap();
-
     disable_raw_mode().expect("Failed to disable raw mode");
 }
 
@@ -137,6 +135,7 @@ fn read_keys() -> Result<KeyPair, anyhow::Error> {
     Ok((public, private))
 }
 
+/// Verify the server, possibly adding the servers key to the trusted keys directory
 fn verify_server(stream: TcpStream, cipher: &mut Cipher) -> Result<(), anyhow::Error> {
     let public_key =
         authentication::verify(stream.try_clone().expect("Failed to clone stream"), cipher)?;

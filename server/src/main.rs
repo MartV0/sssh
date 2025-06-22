@@ -3,7 +3,7 @@ use sssh_lib::buffer_threads::{Packet, create_decrypt_thread, create_encrypt_thr
 use sssh_lib::key_gen::{self, KeyPair};
 use sssh_lib::key_gen_io;
 use sssh_lib::symmetric_encryption::Cipher;
-use sssh_lib::{authentication, key_exchange, symmetric_encryption};
+use sssh_lib::{authentication, key_exchange};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -49,7 +49,7 @@ fn handle_connection(stream: TcpStream) {
     // The process is now forked with 2 instances
     // one is Parent one is Child
     match &fork {
-        Fork::Parent(_pid_t, master) => handle_parent(stream, *master, &key),
+        Fork::Parent(_pid_t, master) => handle_parent(stream, *master, cipher),
         Fork::Child(_slave) => handle_child(),
     }
 }
@@ -99,13 +99,13 @@ fn handle_packet(
     }
 }
 
-fn handle_parent(stream: TcpStream, master: Master, key: &symmetric_encryption::Key) {
+fn handle_parent(stream: TcpStream, master: Master, cipher: Cipher) {
     let stream_clone = stream.try_clone().expect("Failed to clone stream");
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
 
-    let t1 = create_decrypt_thread(stream, key, shutdown_flag.clone(), handle_packet(master));
-    let t2 = create_encrypt_thread(stream_clone, key, shutdown_flag.clone(), get_packet(master));
+    let t1 = create_decrypt_thread(stream, cipher.clone(), shutdown_flag.clone(), handle_packet(master));
+    let t2 = create_encrypt_thread(stream_clone, cipher, shutdown_flag.clone(), get_packet(master));
 
     t1.join().expect("Failed to join decrypt thread");
     t2.join().expect("Failed to join encrypt thread");

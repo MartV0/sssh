@@ -1,5 +1,4 @@
 use crate::symmetric_encryption::Cipher;
-use crate::symmetric_encryption::Key;
 use bincode::{Decode, Encode, config, decode_from_slice, encode_to_vec};
 use std::io::Read;
 use std::io::Write;
@@ -20,12 +19,11 @@ pub enum Packet {
 
 pub fn create_decrypt_thread(
     mut stream: TcpStream,
-    key: &Key,
+    cipher: Cipher,
     shutdown_flag: Arc<AtomicBool>,
     mut handle_packet: impl FnMut(Packet) -> bool + Send + 'static,
 ) -> JoinHandle<()> {
     let config = config::standard();
-    let cipher = Cipher::new(key);
 
     thread::spawn(move || {
         let mut buffer = [0u8; 1 << 14]; // TODO: flexible size
@@ -66,12 +64,11 @@ pub fn create_decrypt_thread(
 
 pub fn create_encrypt_thread(
     mut stream: TcpStream,
-    key: &Key,
+    cipher: Cipher,
     shutdown_flag: Arc<AtomicBool>,
     mut get_packet: impl FnMut() -> Packet + Send + 'static,
 ) -> JoinHandle<()> {
     let config = config::standard();
-    let cipher = Cipher::new(key);
     let block_size = Cipher::block_size();
 
     thread::spawn(move || {

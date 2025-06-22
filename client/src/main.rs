@@ -119,11 +119,11 @@ fn handle_connection(stream: TcpStream) {
 
     let t1 = create_encrypt_thread(
         stream,
-        &key,
+        cipher.clone(),
         shutdown_flag.clone(),
         get_packet(signal_rx, stdin_rx),
     );
-    let t2 = create_decrypt_thread(cloned_stream, &key, shutdown_flag.clone(), handle_packet);
+    let t2 = create_decrypt_thread(cloned_stream, cipher, shutdown_flag.clone(), handle_packet);
 
     t1.join().unwrap();
     t2.join().unwrap();
